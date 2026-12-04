@@ -23,7 +23,7 @@ import {
   generateWeeklyBusinessStory,
 } from './server/gemini.ts';
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 const MAX_IMAGE_BASE64_BYTES = 7 * 1024 * 1024; // ~5MB binary
 
