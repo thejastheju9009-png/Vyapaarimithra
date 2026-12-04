@@ -1,0 +1,635 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Shared helpers
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isStr(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isNonNegNum(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isValidLang(lang) {
+      return lang in ['en', 'kn', 'hi'];
+    }
+
+    function isShopOwner(shopId) {
+      return isValidId(shopId)
+        && exists(/databases/$(database)/documents/shops/$(shopId))
+        && get(/databases/$(database)/documents/shops/$(shopId)).data.userId == request.auth.uid;
+    }
+
+    // Entity validation blueprints
+    function isValidUser(data) {
+      return data.keys().hasAll(['userId', 'ownerName', 'email', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'ownerName', 'email', 'mobile', 'preferredLanguage', 'shopId', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.userId)
+        && isStr(data.ownerName, 1, 120)
+        && isStr(data.email, 3, 180)
+        && isOptStr(data, 'mobile', 20)
+        && isValidLang(data.preferredLanguage)
+        && isOptStr(data, 'shopId', 128)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidShop(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'ownerName', 'businessName', 'email', 'mobile', 'category', 'location', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'ownerName', 'businessName', 'email', 'mobile', 'category', 'location', 'preferredLanguage', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isStr(data.ownerName, 1, 120)
+        && isStr(data.businessName, 1, 160)
+        && isStr(data.email, 3, 180)
+        && isStr(data.mobile, 1, 20)
+        && isStr(data.category, 1, 80)
+        && isStr(data.location, 1, 160)
+        && isValidLang(data.preferredLanguage)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'name', 'category', 'unit', 'costPrice', 'sellingPrice', 'stock', 'minStock', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'name', 'category', 'unit', 'costPrice', 'sellingPrice', 'stock', 'minStock', 'expiryDate', 'discountPercent', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isStr(data.name, 1, 120)
+        && isStr(data.category, 1, 80)
+        && isStr(data.unit, 1, 30)
+        && isNonNegNum(data.costPrice)
+        && isNonNegNum(data.sellingPrice)
+        && isNonNegNum(data.stock)
+        && isNonNegNum(data.minStock)
+        && isOptStr(data, 'expiryDate', 32)
+        && (!('discountPercent' in data) || (isNonNegNum(data.discountPercent) && data.discountPercent <= 100))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'type', 'totalAmount', 'paymentMethod', 'transactionDate', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'type', 'productId', 'productName', 'quantity', 'unitPrice', 'totalAmount', 'customerId', 'customerName', 'paymentMethod', 'paymentReference', 'notes', 'transactionDate', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && data.type in ['sale', 'purchase', 'expense', 'credit', 'repayment']
+        && isOptStr(data, 'productId', 128)
+        && isOptStr(data, 'productName', 120)
+        && (!('quantity' in data) || isNonNegNum(data.quantity))
+        && (!('unitPrice' in data) || isNonNegNum(data.unitPrice))
+        && isNonNegNum(data.totalAmount)
+        && isOptStr(data, 'customerId', 128)
+        && isOptStr(data, 'customerName', 120)
+        && data.paymentMethod in ['cash', 'upi', 'credit', 'bank']
+        && isOptStr(data, 'paymentReference', 120)
+        && isOptStr(data, 'notes', 400)
+        && isStr(data.transactionDate, 4, 32)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomer(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'name', 'phone', 'totalCredit', 'totalPaid', 'outstandingBalance', 'consentGiven', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'name', 'phone', 'address', 'totalCredit', 'totalPaid', 'outstandingBalance', 'dueDate', 'lastPaymentDate', 'consentGiven', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isStr(data.name, 1, 120)
+        && isStr(data.phone, 1, 20)
+        && isOptStr(data, 'address', 240)
+        && isNonNegNum(data.totalCredit)
+        && isNonNegNum(data.totalPaid)
+        && isNonNegNum(data.outstandingBalance)
+        && isOptStr(data, 'dueDate', 32)
+        && isOptStr(data, 'lastPaymentDate', 32)
+        && data.consentGiven is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomerPayment(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'customerId', 'customerName', 'amount', 'type', 'paymentMethod', 'paymentDate', 'createdAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'customerId', 'customerName', 'amount', 'type', 'paymentMethod', 'note', 'paymentDate', 'createdAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isValidId(data.customerId)
+        && isStr(data.customerName, 1, 120)
+        && isNonNegNum(data.amount)
+        && data.type in ['credit', 'repayment']
+        && data.paymentMethod in ['cash', 'upi', 'credit', 'bank']
+        && isOptStr(data, 'note', 300)
+        && isStr(data.paymentDate, 4, 32)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCreditScore(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'customerId', 'customerName', 'score', 'category', 'suggestedLimit', 'reasons', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'customerId', 'customerName', 'score', 'category', 'suggestedLimit', 'reasons', 'historySummary', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isValidId(data.customerId)
+        && isStr(data.customerName, 1, 120)
+        && isNonNegNum(data.score) && data.score <= 100
+        && data.category in ['Good', 'Average', 'Needs Attention']
+        && isNonNegNum(data.suggestedLimit)
+        && data.reasons is list && data.reasons.size() >= 1 && data.reasons.size() <= 10 && data.reasons[0] is string
+        && isOptStr(data, 'historySummary', 400)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSupplier(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'name', 'productName', 'unitPrice', 'deliveryCharge', 'creditTerms', 'deliveryDays', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'name', 'phone', 'productName', 'unitPrice', 'deliveryCharge', 'creditTerms', 'deliveryDays', 'notes', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isStr(data.name, 1, 120)
+        && isOptStr(data, 'phone', 20)
+        && isStr(data.productName, 1, 120)
+        && isNonNegNum(data.unitPrice)
+        && isNonNegNum(data.deliveryCharge)
+        && isStr(data.creditTerms, 1, 80)
+        && isNonNegNum(data.deliveryDays)
+        && isOptStr(data, 'notes', 300)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInventoryMovement(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'productId', 'productName', 'changeType', 'quantityDelta', 'previousStock', 'newStock', 'createdAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'productId', 'productName', 'changeType', 'quantityDelta', 'previousStock', 'newStock', 'note', 'createdAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isValidId(data.productId)
+        && isStr(data.productName, 1, 120)
+        && data.changeType in ['restock', 'sale', 'adjustment', 'expiry_writeoff', 'discount_applied']
+        && (data.quantityDelta is int || data.quantityDelta is float)
+        && isNonNegNum(data.previousStock)
+        && isNonNegNum(data.newStock)
+        && isOptStr(data, 'note', 300)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAlert(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'category', 'severity', 'title', 'explanation', 'recommendedAction', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'category', 'severity', 'title', 'explanation', 'recommendedAction', 'status', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && data.category in ['expense', 'sales', 'overdue', 'cashflow', 'overstock', 'expiry', 'low_stock']
+        && data.severity in ['high', 'medium', 'low']
+        && isStr(data.title, 1, 160)
+        && isStr(data.explanation, 1, 500)
+        && isStr(data.recommendedAction, 1, 400)
+        && data.status in ['active', 'acknowledged', 'resolved']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidForecast(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'productId', 'productName', 'horizon', 'predictedDemand', 'reorderQuantity', 'confidence', 'status', 'createdAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'productId', 'productName', 'horizon', 'predictedDemand', 'reorderQuantity', 'confidence', 'status', 'note', 'createdAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isValidId(data.productId)
+        && isStr(data.productName, 1, 120)
+        && data.horizon in ['daily', 'weekly']
+        && isNonNegNum(data.predictedDemand)
+        && isNonNegNum(data.reorderQuantity)
+        && data.confidence in ['high', 'medium', 'low', 'insufficient_data']
+        && data.status in ['normal', 'low_stock_predicted', 'overstock_warning']
+        && isOptStr(data, 'note', 400)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidCreditPassport(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'businessName', 'ownerName', 'location', 'healthScore', 'totalVerifiedSales', 'salesConsistency', 'repaymentRate', 'shareEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'businessName', 'ownerName', 'location', 'healthScore', 'totalVerifiedSales', 'salesConsistency', 'repaymentRate', 'shareEnabled', 'shareToken', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isStr(data.businessName, 1, 160)
+        && isStr(data.ownerName, 1, 120)
+        && isStr(data.location, 1, 160)
+        && isNonNegNum(data.healthScore) && data.healthScore <= 100
+        && isNonNegNum(data.totalVerifiedSales)
+        && isNonNegNum(data.salesConsistency) && data.salesConsistency <= 100
+        && isNonNegNum(data.repaymentRate) && data.repaymentRate <= 100
+        && data.shareEnabled is bool
+        && isOptStr(data, 'shareToken', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidBusinessReport(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'periodLabel', 'totalSales', 'totalExpenses', 'estimatedProfit', 'pendingPayments', 'language', 'narrativeText', 'createdAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'periodLabel', 'totalSales', 'totalExpenses', 'estimatedProfit', 'bestSelling', 'slowMoving', 'pendingPayments', 'risksSummary', 'recommendations', 'language', 'narrativeText', 'createdAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isStr(data.periodLabel, 1, 80)
+        && isNonNegNum(data.totalSales)
+        && isNonNegNum(data.totalExpenses)
+        && (data.estimatedProfit is int || data.estimatedProfit is float)
+        && isOptStr(data, 'bestSelling', 300)
+        && isOptStr(data, 'slowMoving', 300)
+        && isNonNegNum(data.pendingPayments)
+        && isOptStr(data, 'risksSummary', 500)
+        && isOptStr(data, 'recommendations', 500)
+        && isValidLang(data.language)
+        && isStr(data.narrativeText, 1, 4000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBuyingGroup(data) {
+      return data.keys().hasAll(['creatorUserId', 'creatorShopId', 'creatorShopName', 'location', 'productName', 'unit', 'targetQuantity', 'currentQuantity', 'individualPrice', 'groupPrice', 'status', 'participantUserIds', 'participantLabels', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['creatorUserId', 'creatorShopId', 'creatorShopName', 'location', 'productName', 'unit', 'targetQuantity', 'currentQuantity', 'individualPrice', 'groupPrice', 'status', 'participantUserIds', 'participantLabels', 'createdAt', 'updatedAt'])
+        && isValidId(data.creatorUserId)
+        && isValidId(data.creatorShopId)
+        && isStr(data.creatorShopName, 1, 160)
+        && isStr(data.location, 1, 160)
+        && isStr(data.productName, 1, 120)
+        && isStr(data.unit, 1, 30)
+        && isNonNegNum(data.targetQuantity)
+        && isNonNegNum(data.currentQuantity)
+        && isNonNegNum(data.individualPrice)
+        && isNonNegNum(data.groupPrice)
+        && data.status in ['open', 'ordered', 'completed']
+        && data.participantUserIds is list && data.participantUserIds.size() >= 1 && data.participantUserIds.size() <= 25 && data.participantUserIds[0] is string
+        && data.participantLabels is list && data.participantLabels.size() >= 1 && data.participantLabels.size() <= 25 && data.participantLabels[0] is string
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSchemeRec(data) {
+      return data.keys().hasAll(['shopId', 'userId', 'schemeName', 'eligibilitySummary', 'requiredDocuments', 'applicationSteps', 'officialUrl', 'lastCheckedDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['shopId', 'userId', 'schemeName', 'eligibilitySummary', 'requiredDocuments', 'applicationSteps', 'officialUrl', 'lastCheckedDate', 'status', 'createdAt', 'updatedAt'])
+        && data.userId == request.auth.uid
+        && isValidId(data.shopId)
+        && isValidId(data.userId)
+        && isStr(data.schemeName, 1, 180)
+        && isStr(data.eligibilitySummary, 1, 500)
+        && data.requiredDocuments is list && data.requiredDocuments.size() >= 1 && data.requiredDocuments.size() <= 15 && data.requiredDocuments[0] is string
+        && isStr(data.applicationSteps, 1, 800)
+        && isStr(data.officialUrl, 8, 300)
+        && isStr(data.lastCheckedDate, 4, 32)
+        && data.status in ['saved', 'applied']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 1. users (strictly isolated PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUser(incoming())
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'email', 'mobile', 'preferredLanguage', 'shopId', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. shops
+    match /shops/{shopId} {
+      allow get: if isSignedIn()
+        && isValidId(shopId)
+        && ((resource == null && shopId == 'shop_' + request.auth.uid) || (resource != null && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(shopId)
+        && shopId == 'shop_' + request.auth.uid
+        && isValidShop(incoming())
+        && incoming().shopId == shopId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(shopId)
+        && isValidShop(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['ownerName', 'businessName', 'email', 'mobile', 'category', 'location', 'preferredLanguage', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. products
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isSignedIn()
+        && isValidId(productId)
+        && isValidProduct(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['discountPercent', 'sellingPrice', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'costPrice', 'sellingPrice', 'stock', 'minStock', 'expiryDate', 'discountPercent', 'updatedAt'])
+        );
+      allow delete: if isSignedIn() && isValidId(productId) && existing().userId == request.auth.uid;
+    }
+
+    // 4. transactions
+    match /transactions/{transactionId} {
+      allow get: if isSignedIn() && isValidId(transactionId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isSignedIn()
+        && isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['notes', 'paymentReference', 'paymentMethod', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(transactionId) && existing().userId == request.auth.uid;
+    }
+
+    // 5. customers
+    match /customers/{customerId} {
+      allow get: if isSignedIn() && isValidId(customerId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isSignedIn()
+        && isValidId(customerId)
+        && isValidCustomer(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['totalCredit', 'totalPaid', 'outstandingBalance', 'lastPaymentDate', 'dueDate', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'dueDate', 'consentGiven', 'updatedAt'])
+        );
+      allow delete: if isSignedIn() && isValidId(customerId) && existing().userId == request.auth.uid;
+    }
+
+    // 6. customer_payments
+    match /customer_payments/{paymentId} {
+      allow get: if isSignedIn() && isValidId(paymentId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(paymentId)
+        && isValidCustomerPayment(incoming())
+        && incoming().createdAt == request.time
+        && isShopOwner(incoming().shopId)
+        && existsAfter(/databases/$(database)/documents/customers/$(incoming().customerId))
+        && getAfter(/databases/$(database)/documents/customers/$(incoming().customerId)).data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 7. customer_credit_scores
+    match /customer_credit_scores/{scoreId} {
+      allow get: if isSignedIn() && isValidId(scoreId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(scoreId)
+        && isValidCreditScore(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isSignedIn()
+        && isValidId(scoreId)
+        && isValidCreditScore(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().customerId == existing().customerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['score', 'category', 'suggestedLimit', 'reasons', 'historySummary', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 8. suppliers
+    match /suppliers/{supplierId} {
+      allow get: if isSignedIn() && isValidId(supplierId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(supplierId)
+        && isValidSupplier(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isSignedIn()
+        && isValidId(supplierId)
+        && isValidSupplier(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'productName', 'unitPrice', 'deliveryCharge', 'creditTerms', 'deliveryDays', 'notes', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(supplierId) && existing().userId == request.auth.uid;
+    }
+
+    // 9. inventory (stock movements)
+    match /inventory/{inventoryId} {
+      allow get: if isSignedIn() && isValidId(inventoryId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(inventoryId)
+        && isValidInventoryMovement(incoming())
+        && incoming().createdAt == request.time
+        && isShopOwner(incoming().shopId)
+        && existsAfter(/databases/$(database)/documents/products/$(incoming().productId))
+        && getAfter(/databases/$(database)/documents/products/$(incoming().productId)).data.userId == request.auth.uid;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 10. alerts
+    match /alerts/{alertId} {
+      allow get: if isSignedIn() && isValidId(alertId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(alertId)
+        && isValidAlert(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isSignedIn()
+        && isValidId(alertId)
+        && isValidAlert(incoming())
+        && existing().userId == request.auth.uid
+        && existing().status != 'resolved'
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(alertId) && existing().userId == request.auth.uid;
+    }
+
+    // 11. forecasts
+    match /forecasts/{forecastId} {
+      allow get: if isSignedIn() && isValidId(forecastId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(forecastId)
+        && isValidForecast(incoming())
+        && incoming().createdAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(forecastId) && existing().userId == request.auth.uid;
+    }
+
+    // 12. credit_passports
+    match /credit_passports/{passportId} {
+      allow get: if isSignedIn()
+        && isValidId(passportId)
+        && ((resource == null && passportId == 'passport_shop_' + request.auth.uid) || (resource != null && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(passportId)
+        && isValidCreditPassport(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isSignedIn()
+        && isValidId(passportId)
+        && isValidCreditPassport(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['healthScore', 'totalVerifiedSales', 'salesConsistency', 'repaymentRate', 'shareEnabled', 'shareToken', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 13. business_reports
+    match /business_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(reportId)
+        && isValidBusinessReport(incoming())
+        && incoming().createdAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if false;
+      allow delete: if isSignedIn() && isValidId(reportId) && existing().userId == request.auth.uid;
+    }
+
+    // 14. buying_groups (consented collaborative buying circles; zero private shop financials)
+    match /buying_groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && (existing().status == 'open' || existing().creatorUserId == request.auth.uid || request.auth.uid in existing().participantUserIds);
+      allow list: if isSignedIn() && (existing().status == 'open' || existing().creatorUserId == request.auth.uid);
+      allow create: if isSignedIn()
+        && isValidId(groupId)
+        && isValidBuyingGroup(incoming())
+        && incoming().creatorUserId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().creatorShopId);
+      allow update: if isSignedIn()
+        && isValidId(groupId)
+        && isValidBuyingGroup(incoming())
+        && existing().status != 'completed'
+        && incoming().creatorUserId == existing().creatorUserId
+        && incoming().creatorShopId == existing().creatorShopId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (existing().creatorUserId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'groupPrice', 'updatedAt'])) ||
+          (existing().status == 'open' && incoming().diff(existing()).affectedKeys().hasOnly(['currentQuantity', 'participantUserIds', 'participantLabels', 'updatedAt']) && incoming().currentQuantity >= existing().currentQuantity && request.auth.uid in incoming().participantUserIds)
+        );
+      allow delete: if isSignedIn() && isValidId(groupId) && existing().creatorUserId == request.auth.uid;
+    }
+
+    // 15. scheme_recommendations
+    match /scheme_recommendations/{recId} {
+      allow get: if isSignedIn()
+        && isValidId(recId)
+        && ((resource == null && recId.matches('^sch_' + request.auth.uid + '_[a-zA-Z0-9_\\-]+$')) || (resource != null && existing().userId == request.auth.uid));
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(recId)
+        && isValidSchemeRec(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isShopOwner(incoming().shopId);
+      allow update: if isSignedIn()
+        && isValidId(recId)
+        && isValidSchemeRec(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().shopId == existing().shopId
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(recId) && existing().userId == request.auth.uid;
+    }
+  }
+}

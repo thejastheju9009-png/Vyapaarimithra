@@ -1,0 +1,6 @@
+{
+  "name": "VyaapaarMitra AI",
+  "description": "Your Business. Your Language. Your AI Partner. Intelligent multilingual business companion for Indian Kirana shopkeepers and small retailers.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

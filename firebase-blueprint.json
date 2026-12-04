@@ -1,0 +1,364 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated shopkeeper account profile with private PII isolated to the owner.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "mobile": { "type": "string", "maxLength": 20 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "kn", "hi"] },
+        "shopId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "ownerName", "email", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "Shop": {
+      "title": "Shop",
+      "description": "Retail or Kirana shop profile owned by a single user.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "email": { "type": "string", "format": "email", "maxLength": 180 },
+        "mobile": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "preferredLanguage": { "type": "string", "enum": ["en", "kn", "hi"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "ownerName", "businessName", "email", "mobile", "category", "location", "preferredLanguage", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Inventory product catalog item with pricing, stock levels, and optional expiry date.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "costPrice": { "type": "number" },
+        "sellingPrice": { "type": "number" },
+        "stock": { "type": "number" },
+        "minStock": { "type": "number" },
+        "expiryDate": { "type": "string", "maxLength": 32 },
+        "discountPercent": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "name", "category", "unit", "costPrice", "sellingPrice", "stock", "minStock", "createdAt", "updatedAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Financial transaction for sales, purchases, expenses, customer credit, or repayments.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["sale", "purchase", "expense", "credit", "repayment"] },
+        "productId": { "type": "string", "maxLength": 128 },
+        "productName": { "type": "string", "maxLength": 120 },
+        "quantity": { "type": "number" },
+        "unitPrice": { "type": "number" },
+        "totalAmount": { "type": "number" },
+        "customerId": { "type": "string", "maxLength": 128 },
+        "customerName": { "type": "string", "maxLength": 120 },
+        "paymentMethod": { "type": "string", "enum": ["cash", "upi", "credit", "bank"] },
+        "paymentReference": { "type": "string", "maxLength": 120 },
+        "notes": { "type": "string", "maxLength": 400 },
+        "transactionDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "type", "totalAmount", "paymentMethod", "transactionDate", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Customer Khata profile with verified balance totals.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 1, "maxLength": 20 },
+        "address": { "type": "string", "maxLength": 240 },
+        "totalCredit": { "type": "number" },
+        "totalPaid": { "type": "number" },
+        "outstandingBalance": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "lastPaymentDate": { "type": "string", "maxLength": 32 },
+        "consentGiven": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "name", "phone", "totalCredit", "totalPaid", "outstandingBalance", "consentGiven", "createdAt", "updatedAt"]
+    },
+    "CustomerPayment": {
+      "title": "CustomerPayment",
+      "description": "Individual customer Khata credit or repayment entry.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "type": { "type": "string", "enum": ["credit", "repayment"] },
+        "paymentMethod": { "type": "string", "enum": ["cash", "upi", "credit", "bank"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "paymentDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "customerId", "customerName", "amount", "type", "paymentMethod", "paymentDate", "createdAt"]
+    },
+    "CustomerCreditScore": {
+      "title": "CustomerCreditScore",
+      "description": "Internal Vyapaar CTS customer trust score (0-100), not a bureau score.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "score": { "type": "number" },
+        "category": { "type": "string", "enum": ["Good", "Average", "Needs Attention"] },
+        "suggestedLimit": { "type": "number" },
+        "reasons": { "type": "array" },
+        "historySummary": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "customerId", "customerName", "score", "category", "suggestedLimit", "reasons", "createdAt", "updatedAt"]
+    },
+    "Supplier": {
+      "title": "Supplier",
+      "description": "Supplier quote and fairness comparison entry.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "phone": { "type": "string", "maxLength": 20 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unitPrice": { "type": "number" },
+        "deliveryCharge": { "type": "number" },
+        "creditTerms": { "type": "string", "maxLength": 80 },
+        "deliveryDays": { "type": "number" },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "name", "productName", "unitPrice", "deliveryCharge", "creditTerms", "deliveryDays", "createdAt", "updatedAt"]
+    },
+    "InventoryMovement": {
+      "title": "InventoryMovement",
+      "description": "Stock movement audit log linked to a product.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "changeType": { "type": "string", "enum": ["restock", "sale", "adjustment", "expiry_writeoff", "discount_applied"] },
+        "quantityDelta": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "productId", "productName", "changeType", "quantityDelta", "previousStock", "newStock", "createdAt"]
+    },
+    "Alert": {
+      "title": "Alert",
+      "description": "Dukan Raksha risk or Expiry Saver alert.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["expense", "sales", "overdue", "cashflow", "overstock", "expiry", "low_stock"] },
+        "severity": { "type": "string", "enum": ["high", "medium", "low"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "explanation": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "recommendedAction": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "status": { "type": "string", "enum": ["active", "acknowledged", "resolved"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "category", "severity", "title", "explanation", "recommendedAction", "status", "createdAt", "updatedAt"]
+    },
+    "Forecast": {
+      "title": "Forecast",
+      "description": "Product demand estimate generated from historical transactions.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "horizon": { "type": "string", "enum": ["daily", "weekly"] },
+        "predictedDemand": { "type": "number" },
+        "reorderQuantity": { "type": "number" },
+        "confidence": { "type": "string", "enum": ["high", "medium", "low", "insufficient_data"] },
+        "status": { "type": "string", "enum": ["normal", "low_stock_predicted", "overstock_warning"] },
+        "note": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "productId", "productName", "horizon", "predictedDemand", "reorderQuantity", "confidence", "status", "createdAt"]
+    },
+    "CreditPassport": {
+      "title": "CreditPassport",
+      "description": "Vyapaar Credit Passport business credibility profile.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "businessName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "healthScore": { "type": "number" },
+        "totalVerifiedSales": { "type": "number" },
+        "salesConsistency": { "type": "number" },
+        "repaymentRate": { "type": "number" },
+        "shareEnabled": { "type": "boolean" },
+        "shareToken": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "businessName", "ownerName", "location", "healthScore", "totalVerifiedSales", "salesConsistency", "repaymentRate", "shareEnabled", "createdAt", "updatedAt"]
+    },
+    "BusinessReport": {
+      "title": "BusinessReport",
+      "description": "Weekly Business Story report in English, Kannada, or Hindi.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "periodLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "totalSales": { "type": "number" },
+        "totalExpenses": { "type": "number" },
+        "estimatedProfit": { "type": "number" },
+        "bestSelling": { "type": "string", "maxLength": 300 },
+        "slowMoving": { "type": "string", "maxLength": 300 },
+        "pendingPayments": { "type": "number" },
+        "risksSummary": { "type": "string", "maxLength": 500 },
+        "recommendations": { "type": "string", "maxLength": 500 },
+        "language": { "type": "string", "enum": ["en", "kn", "hi"] },
+        "narrativeText": { "type": "string", "maxLength": 4000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "periodLabel", "totalSales", "totalExpenses", "estimatedProfit", "pendingPayments", "language", "narrativeText", "createdAt"]
+    },
+    "BuyingGroup": {
+      "title": "BuyingGroup",
+      "description": "Neighbourhood Buying Circle group order without private shop financial exposure.",
+      "type": "object",
+      "properties": {
+        "creatorUserId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorShopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creatorShopName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "location": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 30 },
+        "targetQuantity": { "type": "number" },
+        "currentQuantity": { "type": "number" },
+        "individualPrice": { "type": "number" },
+        "groupPrice": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "ordered", "completed"] },
+        "participantUserIds": { "type": "array" },
+        "participantLabels": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["creatorUserId", "creatorShopId", "creatorShopName", "location", "productName", "unit", "targetQuantity", "currentQuantity", "individualPrice", "groupPrice", "status", "participantUserIds", "participantLabels", "createdAt", "updatedAt"]
+    },
+    "SchemeRecommendation": {
+      "title": "SchemeRecommendation",
+      "description": "Saved government scheme match with official source URL and last-checked date.",
+      "type": "object",
+      "properties": {
+        "shopId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "schemeName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "eligibilitySummary": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "requiredDocuments": { "type": "array" },
+        "applicationSteps": { "type": "string", "maxLength": 800 },
+        "officialUrl": { "type": "string", "minLength": 8, "maxLength": 300 },
+        "lastCheckedDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "status": { "type": "string", "enum": ["saved", "applied"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["shopId", "userId", "schemeName", "eligibilitySummary", "requiredDocuments", "applicationSteps", "officialUrl", "lastCheckedDate", "status", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private shopkeeper user account document."
+    },
+    "/shops/{shopId}": {
+      "schema": { "$ref": "#/entities/Shop" },
+      "description": "Private shop profile owned by userId."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Shop inventory products with pricing and expiry dates."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Shop sales, purchases, expenses, credit, and repayments."
+    },
+    "/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Shop customer Khata records."
+    },
+    "/customer_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/CustomerPayment" },
+      "description": "Customer Khata ledger entries."
+    },
+    "/customer_credit_scores/{scoreId}": {
+      "schema": { "$ref": "#/entities/CustomerCreditScore" },
+      "description": "Vyapaar CTS internal customer trust scores."
+    },
+    "/suppliers/{supplierId}": {
+      "schema": { "$ref": "#/entities/Supplier" },
+      "description": "Supplier quotes and fairness comparison records."
+    },
+    "/inventory/{inventoryId}": {
+      "schema": { "$ref": "#/entities/InventoryMovement" },
+      "description": "Inventory stock movement audit records."
+    },
+    "/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/Alert" },
+      "description": "Dukan Raksha risk and Expiry Saver alerts."
+    },
+    "/forecasts/{forecastId}": {
+      "schema": { "$ref": "#/entities/Forecast" },
+      "description": "Product demand forecasts and reorder quantities."
+    },
+    "/credit_passports/{passportId}": {
+      "schema": { "$ref": "#/entities/CreditPassport" },
+      "description": "Vyapaar Credit Passport records."
+    },
+    "/business_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/BusinessReport" },
+      "description": "Weekly Business Story reports."
+    },
+    "/buying_groups/{groupId}": {
+      "schema": { "$ref": "#/entities/BuyingGroup" },
+      "description": "Neighbourhood Buying Circle collaborative groups."
+    },
+    "/scheme_recommendations/{recId}": {
+      "schema": { "$ref": "#/entities/SchemeRecommendation" },
+      "description": "Government Scheme Matcher saved recommendations."
+    }
+  }
+}
